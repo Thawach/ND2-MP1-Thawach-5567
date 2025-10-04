@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Factory Machine Monitoring Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;         /* slate-900 */
+      --panel: #111827;      /* gray-900 */
+      --panel-2: #0b1222;    /* deep */
+      --muted: #94a3b8;      /* slate-400 */
+      --text: #e5e7eb;       /* gray-200 */
+      --accent: #38bdf8;     /* sky-400 */
+      --good: #22c55e;       /* green-500 */
+      --bad: #ef4444;        /* red-500 */
+      --warn: #f59e0b;       /* amber-500 */
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans Thai", "Noto Sans", Arial, "Helvetica Neue", Helvetica, sans-serif;
+      background: radial-gradient(1200px 700px at 10% -10%, #172554 0%, transparent 60%),
+                  radial-gradient(1000px 500px at 110% 10%, #111827 0%, transparent 50%),
+                  var(--bg);
+      color: var(--text);
+    }
+    .wrapper { max-width: 1320px; margin: 0 auto; padding: 24px; }
+    header { display:flex; gap:16px; align-items:center; justify-content:space-between; margin-bottom: 18px; }
+    .title { font-size: clamp(20px, 2.2vw, 28px); font-weight: 700; letter-spacing: .3px; display:flex; align-items:center; gap:12px; }
+    .title .dot { width:10px; height:10px; background:var(--accent); border-radius:50%; box-shadow:0 0 12px var(--accent); }
+    .sub { color: var(--muted); font-size: 14px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr; gap: 18px;
+    }
+    @media (max-width: 1100px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0) 40%),
+                  linear-gradient(0deg, rgba(255,255,255,.03), rgba(255,255,255,0) 60%),
+                  var(--panel);
+      border: 1px solid rgba(148,163,184,.12);
+      border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.03);
+    }
+    .panel h3 { margin: 0 0 10px 0; font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: .4px; text-transform: uppercase; }
+    .flex { display:flex; gap: 16px; }
+    .cards { display:grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 780px){ .cards { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px){ .cards { grid-template-columns: 1fr; } }
+    .card { background: var(--panel-2); border:1px solid rgba(148,163,184,.12); border-radius: 12px; padding: 12px 14px; }
+    .kpi { display:flex; align-items: baseline; justify-content: space-between; }
+    .kpi .label { color: var(--muted); font-size: 12px; letter-spacing: .3px; }
+    .kpi .value { font-size: clamp(18px, 3vw, 26px); font-weight: 700; }
+    .kpi small { color: var(--muted); font-size: 12px; }
+
+    /* Status LED */
+    .status-row { display:flex; align-items:center; gap: 14px; }
+    .led {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--bad); box-shadow: 0 0 14px var(--bad), inset 0 -3px 8px rgba(0,0,0,.5);
+      border: 1px solid rgba(255,255,255,.1);
+      transition: all .25s ease;
+    }
+    .led.running { background: var(--good); box-shadow: 0 0 16px var(--good), inset 0 -3px 8px rgba(0,0,0,.5); }
+    .status-text { font-weight: 700; letter-spacing: .4px; }
+    .badge { font-size: 11px; color: #0b1222; background: #e5e7eb; padding: 4px 8px; border-radius: 999px; }
+
+    /* Temp Gauge */
+    .gauge-wrap { display:flex; align-items:center; justify-content:center; }
+    .gauge { width: 100%; max-width: 420px; margin: 6px auto 2px; }
+    .gauge .readout { text-align:center; margin-top: -6px; }
+    .gauge .readout .val { font-weight: 800; font-size: clamp(28px, 6vw, 42px); }
+    .gauge .readout .unit { color: var(--muted); font-size: 14px; }
+    .legend { display:flex; justify-content:center; gap: 10px; margin-top: 6px; }
+    .legend span { display:inline-flex; align-items:center; gap:6px; color: var(--muted); font-size: 12px; }
+    .legend i { display:inline-block; width: 10px; height: 10px; border-radius: 2px; }
+
+    /* Chart */
+    .chart-wrap { position: relative; }
+    canvas { width: 100%; height: 220px; display:block; border-radius: 10px; background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,0)); }
+    .footer { display:flex; align-items:center; justify-content:space-between; color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+    /* Buttons */
+    .controls { display:flex; flex-wrap:wrap; gap:10px; }
+    .btn { cursor:pointer; user-select:none; border:1px solid rgba(148,163,184,.18); background: #0a0f1e; color: var(--text); border-radius: 10px; padding: 10px 12px; font-weight: 600; letter-spacing: .2px; transition: .2s ease; }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+    .btn:active { transform: translateY(0); box-shadow:none; }
+
+    /* Alarms */
+    .alarms { display:flex; flex-direction:column; gap:10px; max-height: 260px; overflow:auto; }
+    .alarm { display:flex; align-items:center; justify-content:space-between; gap:10px; background: #0e152a; border:1px solid rgba(239,68,68,.25); border-left: 4px solid var(--bad); border-radius: 10px; padding: 10px 12px; }
+    .alarm .msg { font-size: 13px; }
+    .alarm .sev { font-size: 11px; color: #111827; padding: 2px 8px; border-radius: 999px; }
+    .sev-high { background: #fecaca; }
+    .sev-med { background: #fde68a; }
+    .sev-low { background: #bbf7d0; }
+
+    .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <header>
+      <div class="title"><span class="dot"></span>Factory Machine Monitoring Dashboard</div>
+      <div class="controls">
+        <button class="btn" id="toggleStatus">สลับสถานะเครื่อง (Run/Stop)</button>
+        <button class="btn" id="injectAlarm">จำลอง Alarm</button>
+        <button class="btn" id="resetTrends">รีเซ็ตกราฟ</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: Gauges + KPIs -->
+      <section class="panel">
+        <h3>Machine Overview</h3>
+        <div class="flex" style="flex-wrap: wrap;">
+          <!-- Temperature Gauge -->
+          <div class="gauge-wrap" style="flex: 1 1 320px; min-width:300px;">
+            <div class="gauge">
+              <svg id="tempGauge" viewBox="0 0 260 160" width="100%" height="100%">
+                <!-- background arc -->
+                <path id="gBg" d="" fill="none" stroke="rgba(148,163,184,.25)" stroke-width="18" stroke-linecap="round"/>
+                <!-- colored arc -->
+                <path id="gArc" d="" fill="none" stroke="var(--good)" stroke-width="18" stroke-linecap="round"/>
+                <!-- ticks -->
+                <g id="ticks"></g>
+                <!-- needle -->
+                <line id="needle" x1="130" y1="140" x2="130" y2="40" stroke="#e5e7eb" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="130" cy="140" r="6" fill="#e5e7eb"/>
+              </svg>
+              <div class="readout">
+                <div class="val" id="tempVal">72.4°C</div>
+                <div class="unit">อุณหภูมิห้องเครื่อง (°C)</div>
+                <div class="legend"><span><i style="background:var(--good)"></i>ปกติ</span><span><i style="background:var(--warn)"></i>เตือน</span><span><i style="background:var(--bad)"></i>อันตราย</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Status + KPIs cards -->
+          <div style="flex: 1 1 280px; min-width:280px; display:flex; flex-direction:column; gap:12px;">
+            <div class="card">
+              <div class="status-row">
+                <div class="led" id="statusLed"></div>
+                <div>
+                  <div class="status-text" id="statusText">Stopped</div>
+                  <div class="sub" id="since">ตั้งแต่: -</div>
+                </div>
+                <span class="badge" id="shiftBadge">Shift A</span>
+              </div>
+            </div>
+
+            <div class="cards">
+              <div class="card kpi"><span class="label">RPM</span><span class="value" id="rpm">0</span></div>
+              <div class="card kpi"><span class="label">Vibration (mm/s)</span><span class="value" id="vib">0.0</span></div>
+              <div class="card kpi"><span class="label">Power (kW)</span><span class="value" id="kw">0.0</span></div>
+              <div class="card kpi"><span class="label">Throughput</span><span class="value" id="tput">0 u/hr</span></div>
+              <div class="card kpi"><span class="label">OEE</span><span class="value" id="oee">0%</span></div>
+              <div class="card kpi"><span class="label">Humidity</span><span class="value" id="humi">0%</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Trends + Alarms -->
+      <section class="panel">
+        <h3>Real‑time Trends</h3>
+        <div class="chart-wrap">
+          <canvas id="trend" width="900" height="240" aria-label="Temperature trend"></canvas>
+        </div>
+        <div class="footer">
+          <div>อัปเดตล่าสุด: <span id="lastUpdate">—</span></div>
+          <div class="sub">เลื่อนลงดู Alarm</div>
+        </div>
+        <div class="hint">หมายเหตุ: โหมดสาธิต ข้อมูลถูกสุ่มเพื่อจำลองสถานการณ์จริง</div>
+      </section>
+
+      <!-- Full width: Alarms -->
+      <section class="panel" style="grid-column: 1 / -1;">
+        <h3>Alarms & Events</h3>
+        <div class="alarms" id="alarms"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Utilities ----------
+    const fmt = (n, d=1) => Number(n).toFixed(d);
+    const nowStr = () => new Date().toLocaleString();
+
+    // ---------- Status ----------
+    const statusLed = document.getElementById('statusLed');
+    const statusText = document.getElementById('statusText');
+    const sinceEl = document.getElementById('since');
+    const shiftBadge = document.getElementById('shiftBadge');
+    let running = false;
+    let statusSince = new Date();
+
+    function setStatus(isRunning){
+      running = isRunning;
+      statusLed.classList.toggle('running', running);
+      statusText.textContent = running ? 'Running' : 'Stopped';
+      sinceEl.textContent = 'ตั้งแต่: ' + nowStr();
+      statusSince = new Date();
+      // Update badge shift based on hour
+      const h = new Date().getHours();
+      const shift = h >= 7 && h < 15 ? 'Shift A' : (h >= 15 && h < 23 ? 'Shift B' : 'Shift C');
+      shiftBadge.textContent = shift;
+    }
+
+    // ---------- KPIs ----------
+    const el = (id) => document.getElementById(id);
+    const rpmEl = el('rpm');
+    const vibEl = el('vib');
+    const kwEl  = el('kw');
+    const tputEl= el('tput');
+    const oeeEl = el('oee');
+    const humiEl= el('humi');
+    const lastUpdateEl = el('lastUpdate');
+
+    // ---------- Temperature Gauge (SVG) ----------
+    const gArc = document.getElementById('gArc');
+    const gBg = document.getElementById('gBg');
+    const needle = document.getElementById('needle');
+    const ticks = document.getElementById('ticks');
+    const tempVal = document.getElementById('tempVal');
+
+    const center = { x:130, y:140 }; // pivot
+    const r = 100;                    // radius
+    const MIN = 0, MAX = 120;         // °C
+
+    function polar(cx, cy, r, ang){
+      const a = (ang-90) * Math.PI/180;
+      return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+    }
+    function arcPath(startAng, endAng, rad){
+      const s = polar(center.x, center.y, rad, startAng);
+      const e = polar(center.x, center.y, rad, endAng);
+      const large = endAng - startAng <= 180 ? 0 : 1;
+      return `M ${s.x} ${s.y} A ${rad} ${rad} 0 ${large} 1 ${e.x} ${e.y}`;
+    }
+
+    // Draw background arc and ticks (180° → 0°)
+    function initGauge(){
+      gBg.setAttribute('d', arcPath(180, 0, r));
+      // ticks every 20°C
+      for(let t=MIN; t<=MAX; t+=20){
+        const pct = (t - MIN) / (MAX - MIN);
+        const ang = 180 - (pct * 180);
+        const p1 = polar(center.x, center.y, r+2, ang);
+        const p2 = polar(center.x, center.y, r-12, ang);
+        const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+        line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+        line.setAttribute('stroke', 'rgba(229,231,235,.8)');
+        line.setAttribute('stroke-width', t % 40 === 0 ? 2 : 1);
+        ticks.appendChild(line);
+      }
+    }
+
+    function setTemperature(temp){
+      temp = Math.max(MIN, Math.min(MAX, temp));
+      const pct = (temp - MIN) / (MAX - MIN);
+      const endAng = 180 - (pct * 180);
+      gArc.setAttribute('d', arcPath(180, endAng, r));
+
+      // color by zones
+      const color = temp < 80 ? getComputedStyle(document.documentElement).getPropertyValue('--good') :
+                     temp < 100 ? getComputedStyle(document.documentElement).getPropertyValue('--warn') :
+                     getComputedStyle(document.documentElement).getPropertyValue('--bad');
+      gArc.setAttribute('stroke', color);
+
+      // needle
+      const tip = polar(center.x, center.y, r, endAng);
+      needle.setAttribute('x2', tip.x);
+      needle.setAttribute('y2', tip.y);
+
+      // readout
+      tempVal.textContent = `${fmt(temp,1)}°C`;
+    }
+
+    // ---------- Trend Chart (Canvas) ----------
+    const cvs = document.getElementById('trend');
+    const ctx = cvs.getContext('2d');
+    const MAX_POINTS = 120; // ~ last 2 minutes at 1s steps
+    let series = [];
+    function drawChart(){
+      const w = cvs.width, h = cvs.height;
+      ctx.clearRect(0,0,w,h);
+      // grid
+      ctx.globalAlpha = 0.25; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
+      for(let x=0; x<w; x+=80){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+      for(let y=0; y<h; y+=40){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      // line
+      if(series.length){
+        const min = 0, max = 120; // °C scale
+        ctx.beginPath();
+        series.forEach((v,i)=>{
+          const x = i * (w/(MAX_POINTS-1));
+          const y = h - ((v-min)/(max-min))*h;
+          if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        });
+        ctx.lineWidth = 2.2; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+      }
+    }
+
+    function pushPoint(v){
+      series.push(v);
+      if(series.length > MAX_POINTS) series.shift();
+      drawChart();
+    }
+
+    // ---------- Alarms ----------
+    const alarmsEl = document.getElementById('alarms');
+    function addAlarm(msg, sev='high'){
+      const row = document.createElement('div');
+      row.className = 'alarm';
+      const sevCls = sev==='high' ? 'sev-high' : sev==='med' ? 'sev-med' : 'sev-low';
+      row.innerHTML = `<div class="msg">${msg}</div><span class="sev ${sevCls}">${sev.toUpperCase()}</span>`;
+      alarmsEl.prepend(row);
+    }
+
+    // ---------- Simulation Loop ----------
+    let temp = 68;
+    let tput = 0; // units/hour
+    let oee = 0;
+
+    function tick(){
+      if(running){
+        temp += (Math.random()*2 - 0.6); // small drift
+        temp += rpm / 6000;              // load adds heat
+        temp = Math.max(20, Math.min(115, temp));
+        tput = Math.max(200, Math.min(480, 300 + (rpm-1800)/6 + (Math.random()*30-15)));
+        oee  = Math.max(60, Math.min(96, 85 + (Math.random()*8-4)));
+      } else {
+        temp += (20 - temp) * 0.02; // cool down to ambient
+        tput = 0; oee = 0;
+      }
+      setTemperature(temp);
+      pushPoint(temp);
+      updateKPIs();
+      lastUpdateEl.textContent = nowStr();
+
+      // auto alarms when thresholds breached
+      if(temp > 100 && Math.random() < 0.15) addAlarm(`อุณหภูมิสูงกว่ากำหนด: ${fmt(temp,1)}°C`, 'high');
+      if(running && vib > 6.0 && Math.random() < 0.12) addAlarm(`Vibration สูงผิดปกติ: ${fmt(vib,1)} mm/s`, 'med');
+      if(!running && Math.random() < 0.05) addAlarm('เครื่องหยุดไม่ตามแผน (Unplanned Stop)', 'med');
+    }
+
+    // Additional signals
+    let rpm = 0, vib = 0, kw = 0, humi = 55;
+    function updateKPIs(){
+      if(running){
+        // RPM ramps to target
+        const target = 2400 + Math.sin(Date.now()/3000)*300;
+        rpm += (target - rpm) * 0.05;
+        vib = Math.max(0.5, Math.min(9.0, 1.2 + Math.abs(Math.sin(Date.now()/1200))*2.8 + (rpm-2000)/1600 + Math.random()*0.5));
+        kw  = Math.max(5, Math.min(45, 8 + rpm/80 + vib*0.6 + Math.random()*1.2));
+        humi += (Math.random()*0.6 - 0.3);
+      } else {
+        rpm *= 0.9; if(rpm < 20) rpm = 0;
+        vib *= 0.85; kw *= 0.88; humi += (Math.random()*0.4 - 0.2);
+      }
+      humi = Math.max(30, Math.min(70, humi));
+
+      rpmEl.textContent  = Math.round(rpm);
+      vibEl.textContent  = fmt(vib,1);
+      kwEl.textContent   = fmt(kw,1);
+      tputEl.textContent = `${Math.round(tput)} u/hr`;
+      oeeEl.textContent  = `${Math.round(oee)}%`;
+      humiEl.textContent = `${Math.round(humi)}%`;
+    }
+
+    // ---------- Controls ----------
+    document.getElementById('toggleStatus').addEventListener('click', ()=> setStatus(!running));
+    document.getElementById('injectAlarm').addEventListener('click', ()=>{
+      const bank = [
+        'Pressure ต่ำกว่ากำหนดในไลน์ลม (Pneumatic) ',
+        'Door interlock เปิด — หยุดเครื่องเพื่อความปลอดภัย',
+        'Motor bearing temp สูงผิดปกติ',
+        'PLC comm lost — สำรวจสายสื่อสาร',
+        'Power factor ต่ำ — ตรวจสอบโหลด'
+      ];
+      const sev = Math.random()<0.5? 'med' : (Math.random()<0.5? 'low' : 'high');
+      addAlarm(bank[Math.floor(Math.random()*bank.length)], sev);
+    });
+    document.getElementById('resetTrends').addEventListener('click', ()=>{ series = []; drawChart(); });
+
+    // ---------- Boot ----------
+    initGauge();
+    setStatus(false); // start stopped
+    setTemperature(temp);
+    updateKPIs();
+    drawChart();
+
+    // main loop
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
